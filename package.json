@@ -1,0 +1,17 @@
+{
+  "name": "syncdoc",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Structured document editing foundation for collaborative authoring.",
+  "workspaces": ["apps/api", "apps/web"],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c blue,green \"npm:dev:api\" \"npm:dev:web\"",
+    "dev:api": "npm --workspace @syncdoc/api run dev",
+    "dev:web": "npm --workspace @syncdoc/web run dev",
+    "build": "npm run build --workspace @syncdoc/api && npm run build --workspace @syncdoc/web",
+    "typecheck": "npm run typecheck --workspace @syncdoc/api && npm run typecheck --workspace @syncdoc/web"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  }
+}
