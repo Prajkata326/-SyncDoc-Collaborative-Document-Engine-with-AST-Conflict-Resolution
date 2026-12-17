@@ -1,0 +1,9 @@
+node_modules/
+dist/
+apps/**/dist/
+apps/api/.env
+.env
+.env.*
+!.env.example
+coverage/
+.DS_Store
