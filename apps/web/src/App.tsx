@@ -1,16 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useCollaboration } from "./collaboration/useCollaboration";
+import type { Block, BlockType } from "./collaboration/structure";
 
-type BlockType = "heading" | "paragraph" | "code" | "quote";
-type Block = {
-  blockId: string;
-  type: BlockType;
-  text: string;
-  parentId: string | null;
-  position: number;
-  ancestry: string[];
-  depth: number;
-};
 type DocumentSummary = { id: string; title: string; revision: number; updatedAt: string };
 type SyncDocument = DocumentSummary & { blocks: Block[]; createdAt: string };
 
@@ -39,8 +31,41 @@ export function App() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("Changes are saved to your local document database.");
+  const activeRef = useRef<SyncDocument | null>(null);
+  activeRef.current = active;
+  const collaboration = useCollaboration(active?.id ?? null, {
+    onContent(id, content, pending, revision) {
+      const current = activeRef.current;
+      if (!current || current.id !== id) return;
+      const next = { ...current, ...content, ...(revision === undefined ? {} : { revision }) };
+      activeRef.current = next;
+      setActive(next);
+      setDirty(pending);
+      if (pending) setNotice("Saving collaboration changes…");
+    },
+    onSaved(id, revision) {
+      const current = activeRef.current;
+      if (!current || current.id !== id) return;
+      const next = { ...current, revision, updatedAt: new Date().toISOString() };
+      activeRef.current = next;
+      setActive(next);
+      setDocuments((items) => items.map((item) => item.id === id
+        ? { id, title: next.title, revision, updatedAt: next.updatedAt } : item));
+      setDirty(false);
+      setSaving(false);
+      setError("");
+      setNotice("Saved");
+    },
+    onError(message) {
+      setError(message);
+      setSaving(false);
+    },
+  });
 
   useEffect(() => { void refreshDocuments(); }, []);
+  useEffect(() => {
+    if (collaboration.status === "offline") setSaving(false);
+  }, [collaboration.status]);
 
   async function refreshDocuments(preferredId?: string) {
     setLoading(true);
@@ -97,31 +122,17 @@ export function App() {
     } finally { setSaving(false); }
   }
 
-  async function saveDocument(event?: FormEvent) {
+  function saveDocument(event?: FormEvent) {
     event?.preventDefault();
     if (!active || !dirty) return;
-    setSaving(true);
     setError("");
-    try {
-      const result = await api<{ document: SyncDocument }>(`/documents/${active.id}`, {
-        method: "PUT",
-        body: JSON.stringify({ title: active.title, blocks: active.blocks, revision: active.revision }),
-      });
-      setActive(result.document);
-      setDocuments((current) => current.map((document) => document.id === result.document.id
-        ? { id: result.document.id, title: result.document.title, revision: result.document.revision, updatedAt: result.document.updatedAt }
-        : document));
-      setDirty(false);
-      setNotice(`Saved · revision ${result.document.revision}`);
-    } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not save document");
-    } finally { setSaving(false); }
+    if (collaboration.save()) setSaving(true);
+    else setError("Reconnect before saving this document.");
   }
 
   function changeDocument(update: (document: SyncDocument) => SyncDocument) {
-    setActive((current) => current ? update(current) : current);
-    setDirty(true);
-    setNotice("Unsaved changes");
+    const current = activeRef.current;
+    if (current) collaboration.change(current, update(current));
   }
 
   function addBlock(type: BlockType) {
@@ -198,6 +209,26 @@ export function App() {
     return depth;
   };
 
+  function announceSelection(blockId: string, target: HTMLInputElement | HTMLTextAreaElement) {
+    collaboration.focus(blockId, target.selectionStart ?? 0, target.selectionEnd ?? 0);
+  }
+
+  function remoteSelections(blockId: string, text: string) {
+    return collaboration.editors.filter((editor) => editor.id !== collaboration.editorId && editor.blockId === blockId).map((editor) => {
+      const range = collaboration.selection(editor);
+      if (!range) return null;
+      const start = Math.min(range.start, text.length);
+      const end = Math.min(range.end, text.length);
+      return <div className="remote-selection" key={editor.id}>
+        <span className="remote-name">{editor.name}</span>
+        <span>{start > 24 ? "…" : ""}{text.slice(Math.max(0, start - 24), start)}</span>
+        {end > start && <mark>{text.slice(start, Math.min(end, start + 80))}{end - start > 80 ? "…" : ""}</mark>}
+        <i className="remote-caret" aria-label="Cursor"/>
+        <span>{text.slice(end, end + 24)}{end + 24 < text.length ? "…" : ""}</span>
+      </div>;
+    });
+  }
+
   return <div className="syncdoc-shell">
     <aside className="sidebar">
       <a className="brand" href="#editor"><span className="brand-mark">S</span><span>sync<span className="brand-light">doc</span><small>STRUCTURED WRITING</small></span></a>
@@ -206,23 +237,31 @@ export function App() {
       <div className="side-section-label docs-label">DOCUMENTS <span>{documents.length}</span></div>
       <div className="document-nav">{documents.map((document) => <button key={document.id} className={`document-nav-item${active?.id === document.id ? " selected" : ""}`} onClick={() => void openDocument(document.id)} disabled={loading}><span className="doc-icon">▤</span><span>{document.title}</span>{active?.id === document.id && <i/>}</button>)}</div>
       <button className="new-document" onClick={() => void createDocument()} disabled={saving}>＋ <span>New document</span></button>
-      <div className="sidebar-bottom"><div className="phase-card"><span className="phase-mark">✳</span><b>Foundation mode</b><p>Documents are stored in MongoDB. Live multi-user sync is the next phase.</p></div><div className="profile"><span className="profile-avatar">SD</span><span className="profile-copy"><b>SyncDoc</b><small>Local prototype</small></span></div></div>
+      <div className="sidebar-bottom"><div className="phase-card"><span className="phase-mark">✳</span><b>Live workspace</b><p>Open the same document in another tab to write together.</p></div><div className="profile"><span className="profile-avatar">SD</span><span className="profile-copy"><b>{collaboration.editors.find((editor) => editor.id === collaboration.editorId)?.name ?? "SyncDoc"}</b><small>Local workspace</small></span></div></div>
     </aside>
 
     <main className="editor-main" id="editor">
-      <header className="editor-topbar"><div className="breadcrumbs">Workspace <span>/</span> <b>{active?.title ?? "Documents"}</b></div><div className="top-actions"><span className={`save-state${dirty ? " dirty" : ""}`}><i/>{saving ? "Saving…" : dirty ? "Unsaved changes" : notice}</span>{active && <a className="export-button" href={`/api/documents/${active.id}/export`} aria-label="Download document as HTML">Export HTML</a>}<button className="save-button" onClick={() => void saveDocument()} disabled={!active || !dirty || saving}>{saving ? "Saving…" : "Save changes"}</button></div></header>
+      <header className="editor-topbar"><div className="breadcrumbs">Workspace <span>/</span> <b>{active?.title ?? "Documents"}</b></div><div className="top-actions">
+        <span className={`save-state${dirty ? " dirty" : ""}`}><i/>{active ? collaboration.status === "live" ? dirty ? "Saving…" : "Live · saved" : collaboration.status === "offline" ? "Reconnecting…" : "Connecting…" : notice}</span>
+        {active && !dirty && <a className="export-button" href={`/api/documents/${active.id}/export`} aria-label="Download document as HTML">Export HTML</a>}
+        {active && !dirty && <a className="export-button" href={`/api/documents/${active.id}/export.pdf`} aria-label="Download document as PDF">PDF</a>}
+        <button className="save-button" onClick={() => saveDocument()} disabled={!active || !dirty || saving || collaboration.status !== "live"}>{saving ? "Saving…" : "Save now"}</button>
+      </div></header>
       {error && <div className="error-banner" role="alert"><span>!</span>{error}<button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
       <section className="editor-content">
-        {loading ? <div className="loading-state"><span className="loader"/>Loading SyncDoc…</div> : !active ? <div className="welcome-card"><div className="welcome-symbol">S</div><p className="eyebrow">YOUR DOCUMENT WORKSPACE</p><h1>Think in blocks.<br/><em>Write together.</em></h1><p className="welcome-copy">SyncDoc keeps documents structured, so changes can be tracked and shared without overwriting each other.</p><button className="primary-button" onClick={() => void createDocument()} disabled={saving}>Create your first document <span>→</span></button><small>MongoDB persistence is ready · Live collaboration is coming next</small></div> : <>
-          <div className="document-toolbar"><div><div className="document-kicker"><span className="live-badge"><i/>LOCAL DRAFT</span><span>Revision {active.revision}</span></div><input className="document-title" value={active.title} maxLength={160} onChange={(event) => changeDocument((document) => ({ ...document, title: event.target.value }))} aria-label="Document title"/><p className="document-subtitle">A structured document · saved with revision checks</p></div><div className="document-meta"><span>Updated</span><b>{new Date(active.updatedAt).toLocaleString()}</b></div></div>
+        {loading ? <div className="loading-state"><span className="loader"/>Loading SyncDoc…</div> : !active ? <div className="welcome-card"><div className="welcome-symbol">S</div><p className="eyebrow">YOUR DOCUMENT WORKSPACE</p><h1>Think in blocks.<br/><em>Write together.</em></h1><p className="welcome-copy">SyncDoc keeps documents structured, so changes can be tracked and shared without overwriting each other.</p><button className="primary-button" onClick={() => void createDocument()} disabled={saving}>Create your first document <span>→</span></button><small>Collaborative editing with live block presence</small></div> : <fieldset className="editor-fields" disabled={collaboration.status !== "live"}>
+          <div className="document-toolbar"><div><div className="document-kicker"><span className="live-badge"><i/>{collaboration.status === "live" ? "LIVE DOCUMENT" : "CONNECTING"}</span><span>Revision {active.revision}</span></div><input className="document-title" value={active.title} maxLength={160} onFocus={(event) => announceSelection("__title__", event.currentTarget)} onSelect={(event) => announceSelection("__title__", event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => changeDocument((document) => ({ ...document, title: event.target.value }))} aria-label="Document title"/>{remoteSelections("__title__", active.title)}<p className="document-subtitle">{collaboration.editors.length} {collaboration.editors.length === 1 ? "editor" : "editors"} connected · Changes save automatically</p>
+            <div className="presence-list">{collaboration.editors.map((editor) => <span key={editor.id} className="presence-chip">{editor.name}{editor.id === collaboration.editorId ? " (you)" : ""}</span>)}</div>
+          </div><div className="document-meta"><span>Updated</span><b>{new Date(active.updatedAt).toLocaleString()}</b></div></div>
           <div className="block-toolbar"><span>ADD BLOCK</span>{(["heading", "paragraph", "code", "quote"] as const).map((type) => <button key={type} onClick={() => addBlock(type)}><b>{type === "heading" ? "H" : type === "paragraph" ? "¶" : type === "code" ? "⌘" : "❝"}</b>{blockNames[type]}</button>)}</div>
           <div className="blocks-list">{active.blocks.length ? active.blocks.map((block, index) => <article key={block.blockId} className={`block-card block-${block.type}`} style={{ marginLeft: `${nestingDepth(block) * 23}px` }}>
-            <div className="block-topline"><span className={`block-type block-type-${block.type}`}>{blockNames[block.type]}</span><div className="block-actions"><button title="Indent under previous block" aria-label="Indent block" onClick={() => indentBlock(block.blockId)} disabled={index === 0}>→</button><button title="Outdent block" aria-label="Outdent block" onClick={() => outdentBlock(block.blockId)} disabled={!block.parentId}>←</button><button title="Delete block and its children" aria-label="Delete block" onClick={() => deleteBlock(block.blockId)}>×</button></div></div>
-            {block.type === "heading" ? <input className="block-heading-input" value={block.text} onChange={(event) => updateBlock(block.blockId, { text: event.target.value })} placeholder="Section heading" aria-label="Heading block"/> : <textarea className={block.type === "code" ? "block-text block-code" : `block-text block-text-${block.type}`} value={block.text} onChange={(event) => updateBlock(block.blockId, { text: event.target.value })} placeholder={block.type === "code" ? "Write code…" : block.type === "quote" ? "Add a quote…" : "Start writing…"} rows={Math.max(2, Math.min(8, block.text.split("\n").length + 1))} spellCheck={block.type !== "code"} aria-label={`${blockNames[block.type]} block`}/>} 
+            <div className="block-topline"><div className="block-labels"><span className={`block-type block-type-${block.type}`}>{blockNames[block.type]}</span>{collaboration.editors.filter((editor) => editor.blockId === block.blockId && editor.id !== collaboration.editorId).map((editor) => <span key={editor.id} className="presence-chip">{editor.name} editing</span>)}</div><div className="block-actions"><button title="Indent under previous block" aria-label="Indent block" onClick={() => indentBlock(block.blockId)} disabled={index === 0}>→</button><button title="Outdent block" aria-label="Outdent block" onClick={() => outdentBlock(block.blockId)} disabled={!block.parentId}>←</button><button title="Delete block and its children" aria-label="Delete block" onClick={() => deleteBlock(block.blockId)}>×</button></div></div>
+            {block.type === "heading" ? <input className="block-heading-input" value={block.text} maxLength={20000} onFocus={(event) => announceSelection(block.blockId, event.currentTarget)} onSelect={(event) => announceSelection(block.blockId, event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => updateBlock(block.blockId, { text: event.target.value })} placeholder="Section heading" aria-label="Heading block"/> : <textarea className={block.type === "code" ? "block-text block-code" : `block-text block-text-${block.type}`} value={block.text} maxLength={20000} onFocus={(event) => announceSelection(block.blockId, event.currentTarget)} onSelect={(event) => announceSelection(block.blockId, event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => updateBlock(block.blockId, { text: event.target.value })} placeholder={block.type === "code" ? "Write code…" : block.type === "quote" ? "Add a quote…" : "Start writing…"} rows={Math.max(2, Math.min(8, block.text.split("\n").length + 1))} spellCheck={block.type !== "code"} aria-label={`${blockNames[block.type]} block`}/>}
+            {remoteSelections(block.blockId, block.text)}
             <div className="block-footer"><span>{block.blockId.slice(0, 8)}</span><label>Type <select value={block.type} onChange={(event) => updateBlock(block.blockId, { type: event.target.value as BlockType })}>{Object.entries(blockNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><span>{block.text.length} chars</span></div>
           </article>) : <div className="empty-blocks"><span>¶</span><b>This document is ready for its first block.</b><p>Add a heading, paragraph, quote, or code block to begin.</p></div>}</div>
           <p className="editor-hint"><span>⌘</span> Your document structure is saved as blocks, not one long text field. Use the arrows to nest and organize sections.</p>
-        </>}
+        </fieldset>}
       </section>
     </main>
   </div>;

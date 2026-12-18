@@ -1,29 +1,45 @@
 # SyncDoc
 
-SyncDoc is Project 2 from the attached project brief: a structured document editor foundation designed for later conflict-free collaboration.
+SyncDoc is a collaborative document editor built with React, TypeScript, Express, MongoDB and Yjs. Documents contain nested heading, paragraph, quote and code blocks.
 
-## Foundation included
+## Getting started
 
-- React block editor for headings, paragraphs, quotes, and code.
-- Block ordering and nesting through parent IDs, with visible indent/outdent controls.
-- Express and Mongoose API for creating, reading, and updating documents.
-- MongoDB document schemas validate unique block IDs, valid parent references, sibling positions, cycles, and maximum nesting depth. A save hook derives each block's ancestry path.
-- Revision checks prevent a stale editor from silently overwriting a newer save.
-- Nested AST blocks can be exported as a standalone HTML document from the editor.
-- The export renderer emits only known structural elements and HTML-escapes all document text and identifiers, so saved text is never interpreted as markup.
-- Local workspace list and document creation flow.
+1. Install Node.js 20 or newer and start MongoDB.
+2. Run `npm install` from the repository root.
+3. Copy `apps/api/.env.example` to `apps/api/.env` if you need to change the default database URI or ports.
+4. Run `npm run dev` and open `http://127.0.0.1:5174`.
 
-## Start locally
+The API runs on `http://127.0.0.1:4100` by default. The Vite development server forwards API and collaboration connections to it.
 
-1. From this project folder, install dependencies with `npm install`.
-2. Start MongoDB at `mongodb://127.0.0.1:27017`, or copy `apps/api/.env.example` to `apps/api/.env` and set `SYNCDOC_MONGODB_URI`.
-3. From this project folder, start the API and web app with `npm run dev`.
-4. Open `http://localhost:5174`.
+## Collaborating
 
-The API listens on `127.0.0.1:4100`. Its health check is `http://127.0.0.1:4100/api/health`.
+Create a document, then open it in a second browser tab. Edits to text, titles and block structure synchronize between tabs. The editor shows connected editors, the block each editor is using and a preview of their cursor or selection. Changes save automatically after a short delay. **Save now** requests an immediate save. The HTML and PDF controls download the last saved version.
 
-Create a production build from this project folder with `npm run build`.
+## How it works
 
-## Current boundary
+- The document API creates and lists documents. MongoDB validates block relationships and stores a readable snapshot.
+- Each open document has a Yjs replica on the server and in each browser. Text changes use Yjs text operations. Block metadata is stored in shared maps.
+- A WebSocket carries JSON messages containing encoded Yjs updates and temporary editor presence. Relative positions keep cursor previews aligned as text changes.
+- The server merges updates and saves the Yjs state alongside the document snapshot. On reconnect, the browser sends its current state to recover changes still held in that tab.
+- Concurrent block moves can create cycles or refer to deleted parents. The editor and server use the same projection rules to display those blocks at the root.
+- HTML and PDF export preserve block order and nesting. HTML export renders known block types and escapes text and identifiers. PDF export uses the standard PDF fonts, which have limited coverage for some languages.
 
-This is a local development foundation. It has no account authentication or access control yet, so the API binds only to the loopback interface. Live multi-user updates, Yjs/WebSocket transport, presence, and operational locking remain the next project phase. The current HTML export accepts plain-text AST nodes and escapes their contents; adding rich HTML or Markdown input will require a maintained HTML sanitizer such as DOMPurify before rendering. Do not expose this prototype to a network until authentication and authorization are added.
+The collaboration rooms run in one API process. Restarting the API reloads saved Yjs state from MongoDB. Changes still waiting for a save may be lost if the process stops abruptly. Presence is temporary and editor names last for the current room session.
+
+## Commands
+
+| Command | Purpose |
+| --- | --- |
+| `npm run dev` | Start the API and web editor |
+| `npm run typecheck` | Check TypeScript in both workspaces |
+| `npm test` | Exercise concurrent edits and block moves |
+| `npm run build` | Build the API and web editor |
+
+## Project layout
+
+- `apps/api/src/documents` contains the MongoDB model, document routes and export renderers.
+- `apps/api/src/collaboration` contains the document projection and WebSocket rooms.
+- `apps/web/src/collaboration` contains the matching document projection and browser connection.
+- `apps/api/test` contains collaboration tests.
+
+The document projection is maintained in both workspaces. Keep the two copies in sync when changing the block format.

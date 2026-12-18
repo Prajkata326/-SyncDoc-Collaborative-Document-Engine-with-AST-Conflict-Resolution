@@ -3,7 +3,7 @@ import { model, Schema } from "mongoose";
 const blockSchema = new Schema({
   blockId: { type: String, required: true, maxlength: 80 },
   type: { type: String, required: true, enum: ["heading", "paragraph", "code", "quote"] },
-  text: { type: String, required: true, maxlength: 20_000 },
+  text: { type: String, default: "", maxlength: 20_000 },
   parentId: { type: String, default: null, maxlength: 80 },
   position: { type: Number, required: true, min: 0, max: 10_000 },
   ancestry: { type: [String], default: [] },
@@ -13,6 +13,7 @@ const blockSchema = new Schema({
 const documentSchema = new Schema({
   title: { type: String, required: true, trim: true, minlength: 1, maxlength: 160 },
   blocks: { type: [blockSchema], default: [] },
+  collaborationState: { type: Buffer, default: null },
   revision: { type: Number, default: 0, min: 0 },
 }, {
   timestamps: true,

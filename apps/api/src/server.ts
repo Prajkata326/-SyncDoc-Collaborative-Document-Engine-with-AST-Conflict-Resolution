@@ -4,6 +4,7 @@ import helmet from "helmet";
 import mongoose from "mongoose";
 import { config } from "./config.js";
 import { documentRouter } from "./documents/routes.js";
+import { attachCollaboration } from "./collaboration/server.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -20,13 +21,16 @@ app.use((error: unknown, _req: express.Request, res: express.Response, _next: ex
 });
 
 async function start() {
-  await mongoose.connect(config.SYNCDOC_MONGODB_URI, { serverSelectionTimeoutMS: 5000 });
+  await mongoose.connect(config.SYNCDOC_MONGODB_URI);
   const server = app.listen(config.SYNCDOC_API_PORT, "127.0.0.1", () => {
     console.log(`SyncDoc API listening on http://127.0.0.1:${config.SYNCDOC_API_PORT}`);
   });
+  const collaboration = attachCollaboration(server);
   const shutdown = (signal: string) => {
     console.log(`Received ${signal}; closing SyncDoc`);
-    server.close(() => void mongoose.disconnect().finally(() => process.exit(0)));
+    void collaboration.close().finally(() => {
+      server.close(() => void mongoose.disconnect().finally(() => process.exit(0)));
+    });
     setTimeout(() => process.exit(1), 10_000).unref();
   };
   process.on("SIGINT", () => shutdown("SIGINT"));

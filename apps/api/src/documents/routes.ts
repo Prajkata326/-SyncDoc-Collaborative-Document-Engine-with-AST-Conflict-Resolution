@@ -3,6 +3,7 @@ import mongoose from "mongoose";
 import { z } from "zod";
 import { SyncDocument } from "./model.js";
 import { renderDocumentHtml } from "./transform.js";
+import { renderDocumentPdf } from "./pdf.js";
 
 const blockInput = z.object({
   blockId: z.string().min(1).max(80),
@@ -72,11 +73,33 @@ documentRouter.get("/:id/export", async (req, res, next) => {
   try {
     const document = await SyncDocument.findById(req.params.id);
     if (!document) return res.status(404).json({ error: "Document not found" });
-    const html = renderDocumentHtml(document.title, document.blocks, document._id);
+    const html = renderDocumentHtml(document.title, document.blocks.map((block) => ({
+      blockId: block.blockId, type: block.type, text: block.text,
+      parentId: block.parentId ?? null, position: block.position,
+    })), document._id);
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.setHeader("Content-Disposition", `attachment; filename="syncdoc-${document.id}.html"`);
     res.setHeader("X-Content-Type-Options", "nosniff");
     return res.send(html);
+  } catch (error) { return next(error); }
+});
+
+documentRouter.get("/:id/export.pdf", async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid document ID" });
+  try {
+    const document = await SyncDocument.findById(req.params.id);
+    if (!document) return res.status(404).json({ error: "Document not found" });
+    const pdf = renderDocumentPdf(document.title, document.blocks.map((block) => ({
+      blockId: block.blockId, type: block.type, text: block.text, parentId: block.parentId ?? null,
+      position: block.position, ancestry: block.ancestry, depth: block.depth,
+    })));
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="syncdoc-${document.id}.pdf"`);
+    pdf.on("error", (error) => {
+      if (res.headersSent) res.destroy(error);
+      else next(error);
+    });
+    pdf.pipe(res);
   } catch (error) { return next(error); }
 });
 
@@ -87,6 +110,9 @@ documentRouter.put("/:id", async (req, res, next) => {
   try {
     const document = await SyncDocument.findById(req.params.id);
     if (!document) return res.status(404).json({ error: "Document not found" });
+    if (document.collaborationState) {
+      return res.status(409).json({ error: "This document is managed by live collaboration. Reopen it in the editor." });
+    }
     if (document.revision !== parsed.data.revision) {
       return res.status(409).json({ error: "This document changed since you opened it. Reload before saving." });
     }
