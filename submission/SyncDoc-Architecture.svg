@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="650" viewBox="0 0 1200 650" role="img" aria-label="SyncDoc architecture">
+<rect width="1200" height="650" fill="#f6f8f3"/>
+<text x="40" y="62" font-family="Arial,sans-serif" font-size="32" font-weight="700" fill="#24382e">SyncDoc architecture</text>
+<text x="40" y="94" font-family="Arial,sans-serif" font-size="19" font-weight="400" fill="#53645a">One document room connects browser replicas to persistent storage</text>
+<polyline points="295,210 360,210 360,295 445,295" fill="none" stroke="#426b50" stroke-width="4" stroke-linejoin="round"/>
+<polygon points="445.0,295.0 432.0,289.0 432.0,301.0" fill="#426b50"/>
+<polygon points="295.0,210.0 308.0,216.0 308.0,204.0" fill="#426b50"/>
+<polyline points="295,450 360,450 360,350 445,350" fill="none" stroke="#426b50" stroke-width="4" stroke-linejoin="round"/>
+<polygon points="445.0,350.0 432.0,344.0 432.0,356.0" fill="#426b50"/>
+<polygon points="295.0,450.0 308.0,456.0 308.0,444.0" fill="#426b50"/>
+<polyline points="755,295 875,295" fill="none" stroke="#426b50" stroke-width="4" stroke-linejoin="round"/>
+<polygon points="875.0,295.0 862.0,289.0 862.0,301.0" fill="#426b50"/>
+<polygon points="755.0,295.0 768.0,301.0 768.0,289.0" fill="#426b50"/>
+<polyline points="600,410 600,520 875,520" fill="none" stroke="#426b50" stroke-width="4" stroke-linejoin="round"/>
+<polygon points="875.0,520.0 862.0,514.0 862.0,526.0" fill="#426b50"/>
+<rect x="35" y="150" width="260" height="120" rx="14" fill="white" stroke="#a9b9aa" stroke-width="2"/>
+<text x="52" y="189" font-family="Arial,sans-serif" font-size="23" font-weight="700" fill="#24382e">Browser A</text>
+<text x="52" y="217" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">React block editor</text>
+<text x="52" y="240" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">Yjs replica</text>
+<rect x="35" y="390" width="260" height="120" rx="14" fill="white" stroke="#a9b9aa" stroke-width="2"/>
+<text x="52" y="429" font-family="Arial,sans-serif" font-size="23" font-weight="700" fill="#24382e">Browser B</text>
+<text x="52" y="457" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">React block editor</text>
+<text x="52" y="480" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">Yjs replica</text>
+<rect x="445" y="230" width="310" height="180" rx="14" fill="white" stroke="#a9b9aa" stroke-width="2"/>
+<text x="462" y="269" font-family="Arial,sans-serif" font-size="23" font-weight="700" fill="#24382e">API and room</text>
+<text x="462" y="297" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">Express and WebSocket</text>
+<text x="462" y="320" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">Yjs update merge</text>
+<text x="462" y="343" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">Presence and save queue</text>
+<rect x="875" y="230" width="290" height="130" rx="14" fill="white" stroke="#a9b9aa" stroke-width="2"/>
+<text x="892" y="269" font-family="Arial,sans-serif" font-size="23" font-weight="700" fill="#24382e">MongoDB</text>
+<text x="892" y="297" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">Document snapshot</text>
+<text x="892" y="320" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">Saved Yjs state</text>
+<rect x="875" y="465" width="290" height="110" rx="14" fill="white" stroke="#a9b9aa" stroke-width="2"/>
+<text x="892" y="504" font-family="Arial,sans-serif" font-size="23" font-weight="700" fill="#24382e">Export routes</text>
+<text x="892" y="532" font-family="Arial,sans-serif" font-size="17" font-weight="400" fill="#53645a">HTML and PDF files</text>
+<text x="40" y="612" font-family="Arial,sans-serif" font-size="18" font-weight="400" fill="#53645a">Connections carry JSON messages with encoded Yjs updates and presence.</text>
+</svg>
