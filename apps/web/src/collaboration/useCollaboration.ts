@@ -7,6 +7,7 @@ type Status = "connecting" | "live" | "offline";
 type Callbacks = {
   onContent: (id: string, content: DocumentContent, pending: boolean, revision?: number) => void;
   onSaved: (id: string, revision: number) => void;
+  onDeleted: (id: string) => void;
   onError: (message: string) => void;
 };
 type Message = {
@@ -95,6 +96,11 @@ export function useCollaboration(id: string | null, callbacks: Callbacks) {
           } else if (message.type === "saved" && message.revision !== undefined && (message.acknowledged ?? 0) >= sequence) {
             pending = false;
             callbacksRef.current.onSaved(id, message.revision);
+          } else if (message.type === "deleted") {
+            stopped = true;
+            readyRef.current = false;
+            socket.close();
+            callbacksRef.current.onDeleted(id);
           } else if (message.type === "error") {
             callbacksRef.current.onError(message.message ?? "Collaboration failed.");
           }

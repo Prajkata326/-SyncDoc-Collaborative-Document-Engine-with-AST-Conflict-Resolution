@@ -4,6 +4,7 @@ import { z } from "zod";
 import { SyncDocument } from "./model.js";
 import { renderDocumentHtml } from "./transform.js";
 import { renderDocumentPdf } from "./pdf.js";
+import { deleteCollaborativeDocument } from "../collaboration/server.js";
 
 const blockInput = z.object({
   blockId: z.string().min(1).max(80),
@@ -65,6 +66,14 @@ documentRouter.get("/:id", async (req, res, next) => {
     const document = await SyncDocument.findById(req.params.id);
     if (!document) return res.status(404).json({ error: "Document not found" });
     return res.json({ document: serializeDocument(document) });
+  } catch (error) { return next(error); }
+});
+
+documentRouter.delete("/:id", async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid document ID" });
+  try {
+    if (!await deleteCollaborativeDocument(req.params.id)) return res.status(404).json({ error: "Document not found" });
+    return res.status(204).end();
   } catch (error) { return next(error); }
 });
 

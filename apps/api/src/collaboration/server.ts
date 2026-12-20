@@ -20,6 +20,7 @@ type Room = {
 };
 
 const rooms = new Map<string, Promise<Room>>();
+const deleting = new Set<string>();
 const acknowledgments = new WeakMap<WebSocket, number>();
 
 function send(socket: WebSocket, message: unknown) {
@@ -40,6 +41,7 @@ function sendSaved(room: Room, socket: WebSocket) {
 
 function persist(room: Room): Promise<void> {
   const operation = room.queue.catch(() => undefined).then(async () => {
+    if (deleting.has(room.id)) return;
     if (room.savedVersion === room.version) return;
     const version = room.version;
     const content = readContent(room.doc);
@@ -59,6 +61,7 @@ function persist(room: Room): Promise<void> {
 }
 
 function scheduleSave(room: Room) {
+  if (deleting.has(room.id)) return;
   if (room.timer) clearTimeout(room.timer);
   room.timer = setTimeout(() => {
     room.timer = undefined;
@@ -111,11 +114,14 @@ function getRoom(id: string) {
 
 async function join(socket: WebSocket, id: string) {
   try {
+    if (deleting.has(id)) throw new Error("Document is being deleted");
     const room = await getRoom(id);
+    if (deleting.has(id)) throw new Error("Document is being deleted");
     if (socket.readyState !== WebSocket.OPEN) return;
     const presence: Presence = { id: randomUUID(), name: `Editor ${room.nextEditor++}`, blockId: null, anchor: null, head: null };
     room.clients.set(socket, presence);
     socket.on("message", (data) => {
+      if (deleting.has(id)) return;
       try {
         const message = JSON.parse(data.toString()) as {
           type?: string; update?: string; sequence?: number; blockId?: string | null; anchor?: string | null; head?: string | null;
@@ -131,8 +137,8 @@ async function join(socket: WebSocket, id: string) {
         } else if (message.type === "save") {
           if (room.timer) clearTimeout(room.timer);
           const flush = async () => {
-            do { await persist(room); } while (room.savedVersion !== room.version);
-            sendSaved(room, socket);
+            do { await persist(room); } while (!deleting.has(id) && room.savedVersion !== room.version);
+            if (!deleting.has(id)) sendSaved(room, socket);
           };
           void flush()
             .catch(() => send(socket, { type: "error", message: "Changes could not be saved." }));
@@ -154,6 +160,39 @@ async function join(socket: WebSocket, id: string) {
   }
 }
 
+export async function deleteCollaborativeDocument(id: string): Promise<boolean> {
+  id = id.toLowerCase();
+  if (deleting.has(id)) throw new Error("Document is already being deleted");
+  deleting.add(id);
+  let room: Room | undefined;
+  try {
+    room = await rooms.get(id)?.catch(() => undefined);
+    if (room) {
+      if (room.timer) clearTimeout(room.timer);
+      await room.queue.catch(() => undefined);
+    }
+    const result = await SyncDocument.deleteOne({ _id: id });
+    if (room) {
+      broadcast(room, { type: "deleted" });
+      for (const socket of room.clients.keys()) {
+        socket.removeAllListeners("message");
+        socket.close();
+      }
+      room.doc.destroy();
+    }
+    rooms.delete(id);
+    return result.deletedCount > 0;
+  } catch (error) {
+    if (room && room.savedVersion !== room.version) {
+      deleting.delete(id);
+      scheduleSave(room);
+    }
+    throw error;
+  } finally {
+    deleting.delete(id);
+  }
+}
+
 export function attachCollaboration(server: Server) {
   const sockets = new WebSocketServer({ noServer: true });
   server.on("upgrade", (request, socket, head) => {
@@ -164,7 +203,7 @@ export function attachCollaboration(server: Server) {
       socket.destroy();
       return;
     }
-    sockets.handleUpgrade(request, socket, head, (client) => { void join(client, id); });
+    sockets.handleUpgrade(request, socket, head, (client) => { void join(client, id.toLowerCase()); });
   });
   return {
     async close() {
