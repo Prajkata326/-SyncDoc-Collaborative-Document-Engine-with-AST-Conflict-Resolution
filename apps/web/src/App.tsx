@@ -4,7 +4,9 @@ import { useCollaboration } from "./collaboration/useCollaboration";
 import type { Block, BlockType } from "./collaboration/structure";
 import { DocumentFind } from "./DocumentFind";
 import { filterDocuments, type SearchMatch } from "./search";
+import { ancestorIds, parentIds, visibleBlocks } from "./outline";
 import "./find.css";
+import "./outline.css";
 
 type DocumentSummary = { id: string; title: string; revision: number; updatedAt: string };
 type SyncDocument = DocumentSummary & { blocks: Block[]; createdAt: string };
@@ -36,6 +38,9 @@ export function App() {
   const [notice, setNotice] = useState("Changes are saved to your local document database.");
   const [documentQuery, setDocumentQuery] = useState("");
   const [findOpen, setFindOpen] = useState(false);
+  const [outlineOpen, setOutlineOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const pendingMatch = useRef<SearchMatch | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const activeRef = useRef<SyncDocument | null>(null);
   activeRef.current = active;
@@ -72,6 +77,9 @@ export function App() {
   useEffect(() => { void refreshDocuments(); }, []);
   useEffect(() => {
     setFindOpen(false);
+    setOutlineOpen(false);
+    setCollapsed(new Set());
+    pendingMatch.current = null;
   }, [active?.id]);
   useEffect(() => {
     function handleKey(event: KeyboardEvent) {
@@ -254,12 +262,13 @@ export function App() {
     }
     return depth;
   };
+  const parents = parentIds(active?.blocks ?? []);
 
   function announceSelection(blockId: string, target: HTMLInputElement | HTMLTextAreaElement) {
     collaboration.focus(blockId, target.selectionStart ?? 0, target.selectionEnd ?? 0);
   }
 
-  function navigateToMatch(match: SearchMatch) {
+  function focusMatch(match: SearchMatch) {
     const element = match.blockId === "__title__"
       ? document.querySelector<HTMLInputElement>(".document-title")
       : document.getElementById(`block-${match.blockId}`)?.querySelector<HTMLInputElement | HTMLTextAreaElement>("input, textarea");
@@ -268,6 +277,37 @@ export function App() {
     element.setSelectionRange(match.start, match.end);
     element.scrollIntoView({ behavior: "smooth", block: "center" });
     collaboration.focus(match.blockId, match.start, match.end);
+  }
+
+  function navigateToMatch(match: SearchMatch) {
+    if (match.blockId === "__title__" || !active) {
+      focusMatch(match);
+      return;
+    }
+    const ancestors = ancestorIds(active.blocks, match.blockId);
+    if (!ancestors.some((id) => collapsed.has(id))) {
+      focusMatch(match);
+      return;
+    }
+    pendingMatch.current = match;
+    setCollapsed((previous) => new Set([...previous].filter((id) => !ancestors.includes(id))));
+  }
+
+  useEffect(() => {
+    if (pendingMatch.current) {
+      const match = pendingMatch.current;
+      pendingMatch.current = null;
+      focusMatch(match);
+    }
+  }, [collapsed]);
+
+  function toggleFold(id: string) {
+    setCollapsed((previous) => {
+      const next = new Set(previous);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
   }
 
   function remoteSelections(blockId: string, text: string) {
@@ -307,6 +347,7 @@ export function App() {
       <header className="editor-topbar"><div className="breadcrumbs">Workspace <span>/</span> <b>{active?.title ?? "Documents"}</b></div><div className="top-actions">
         <span className={`save-state${dirty ? " dirty" : ""}`}><i/>{active ? collaboration.status === "live" ? dirty ? "Saving…" : "Live · saved" : collaboration.status === "offline" ? "Reconnecting…" : "Connecting…" : notice}</span>
         {active && <button className="export-button" type="button" onClick={() => setFindOpen((open) => !open)} aria-expanded={findOpen}>Find</button>}
+        {active && <button className="export-button" type="button" onClick={() => setOutlineOpen((open) => !open)} aria-expanded={outlineOpen}>Outline</button>}
         {active && !dirty && <a className="export-button" href={`/api/documents/${active.id}/export`} aria-label="Download document as HTML">Export HTML</a>}
         {active && !dirty && <a className="export-button" href={`/api/documents/${active.id}/export.pdf`} aria-label="Download document as PDF">PDF</a>}
         <button className="save-button" onClick={() => saveDocument()} disabled={!active || !dirty || saving || collaboration.status !== "live"}>{saving ? "Saving…" : "Save now"}</button>
@@ -319,8 +360,19 @@ export function App() {
             <div className="presence-list">{collaboration.editors.map((editor) => <span key={editor.id} className="presence-chip">{editor.name}{editor.id === collaboration.editorId ? " (you)" : ""}</span>)}</div>
           </div><div className="document-meta"><span>Updated</span><b>{new Date(active.updatedAt).toLocaleString()}</b></div></div>
           <div className="block-toolbar"><span>ADD BLOCK</span>{(["heading", "paragraph", "code", "quote"] as const).map((type) => <button key={type} onClick={() => addBlock(type)}><b>{type === "heading" ? "H" : type === "paragraph" ? "¶" : type === "code" ? "⌘" : "❝"}</b>{blockNames[type]}</button>)}</div>
-          <div className="blocks-list">{active.blocks.length ? active.blocks.map((block, index) => <article id={`block-${block.blockId}`} key={block.blockId} className={`block-card block-${block.type}`} style={{ marginLeft: `${nestingDepth(block) * 23}px` }}>
-            <div className="block-topline"><div className="block-labels"><span className={`block-type block-type-${block.type}`}>{blockNames[block.type]}</span>{collaboration.editors.filter((editor) => editor.blockId === block.blockId && editor.id !== collaboration.editorId).map((editor) => <span key={editor.id} className="presence-chip">{editor.name} editing</span>)}</div><div className="block-actions"><button title="Indent under previous block" aria-label="Indent block" onClick={() => indentBlock(block.blockId)} disabled={index === 0}>→</button><button title="Outdent block" aria-label="Outdent block" onClick={() => outdentBlock(block.blockId)} disabled={!block.parentId}>←</button><button title="Delete block and its children" aria-label="Delete block" onClick={() => deleteBlock(block.blockId)}>×</button></div></div>
+          {outlineOpen && <nav className="outline-panel" aria-label="Document outline">
+            <div className="outline-header"><strong>Document outline</strong><div className="outline-actions">
+              <button type="button" onClick={() => setCollapsed(new Set(parentIds(active.blocks)))}>Collapse all</button>
+              <button type="button" onClick={() => setCollapsed(new Set())}>Expand all</button>
+            </div></div>
+            {active.blocks.length ? <div className="outline-list">{active.blocks.map((block) => <button type="button" key={block.blockId}
+              style={{ marginLeft: `${nestingDepth(block) * 14}px` }}
+              onClick={() => navigateToMatch({ blockId: block.blockId, start: 0, end: 0 })}>
+              {blockNames[block.type]} · {block.text.trim().split("\n")[0].slice(0, 70) || "Untitled"}
+            </button>)}</div> : <p className="outline-empty">Add a block to build the outline.</p>}
+          </nav>}
+          <div className="blocks-list">{active.blocks.length ? visibleBlocks(active.blocks, collapsed).map((block) => <article id={`block-${block.blockId}`} key={block.blockId} className={`block-card block-${block.type}`} style={{ marginLeft: `${nestingDepth(block) * 23}px` }}>
+            <div className="block-topline"><div className="block-labels"><span className={`block-type block-type-${block.type}`}>{blockNames[block.type]}</span>{collaboration.editors.filter((editor) => editor.blockId === block.blockId && editor.id !== collaboration.editorId).map((editor) => <span key={editor.id} className="presence-chip">{editor.name} editing</span>)}</div><div className="block-actions">{parents.has(block.blockId) && <button className="fold-button" type="button" aria-expanded={!collapsed.has(block.blockId)} onClick={() => toggleFold(block.blockId)}>{collapsed.has(block.blockId) ? "Expand" : "Collapse"}</button>}<button title="Indent under previous block" aria-label="Indent block" onClick={() => indentBlock(block.blockId)} disabled={active.blocks[0]?.blockId === block.blockId}>→</button><button title="Outdent block" aria-label="Outdent block" onClick={() => outdentBlock(block.blockId)} disabled={!block.parentId}>←</button><button title="Delete block and its children" aria-label="Delete block" onClick={() => deleteBlock(block.blockId)}>×</button></div></div>
             {block.type === "heading" ? <input className="block-heading-input" value={block.text} maxLength={20000} onFocus={(event) => announceSelection(block.blockId, event.currentTarget)} onSelect={(event) => announceSelection(block.blockId, event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => updateBlock(block.blockId, { text: event.target.value })} placeholder="Section heading" aria-label="Heading block"/> : <textarea className={block.type === "code" ? "block-text block-code" : `block-text block-text-${block.type}`} value={block.text} maxLength={20000} onFocus={(event) => announceSelection(block.blockId, event.currentTarget)} onSelect={(event) => announceSelection(block.blockId, event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => updateBlock(block.blockId, { text: event.target.value })} placeholder={block.type === "code" ? "Write code…" : block.type === "quote" ? "Add a quote…" : "Start writing…"} rows={Math.max(2, Math.min(8, block.text.split("\n").length + 1))} spellCheck={block.type !== "code"} aria-label={`${blockNames[block.type]} block`}/>}
             {remoteSelections(block.blockId, block.text)}
             <div className="block-footer"><span>{block.blockId.slice(0, 8)}</span><label>Type <select value={block.type} onChange={(event) => updateBlock(block.blockId, { type: event.target.value as BlockType })}>{Object.entries(blockNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label><span>{block.text.length} chars</span></div>
@@ -331,3 +383,4 @@ export function App() {
     </main>
   </div>;
 }
+

@@ -1,0 +1,22 @@
+
+.outline-panel {
+  margin: 0 0 16px;
+  padding: 14px;
+  background: #fbfcf9;
+  border: 1px solid #d7e0d5;
+  border-radius: 10px;
+}
+.outline-header, .outline-actions { display: flex; align-items: center; gap: 8px; }
+.outline-header { justify-content: space-between; flex-wrap: wrap; }
+.outline-panel button, .fold-button {
+  border: 1px solid #d7e0d5;
+  background: white;
+  color: #36513d;
+  border-radius: 6px;
+  padding: 5px 9px;
+  cursor: pointer;
+}
+.outline-list { display: grid; gap: 4px; margin-top: 10px; max-height: 260px; overflow: auto; }
+.outline-list button { text-align: left; overflow-wrap: anywhere; }
+.outline-list button:hover, .fold-button:hover { background: #eaf1e5; }
+.outline-empty { font-size: 12px; color: #68756b; }
