@@ -1,10 +1,10 @@
 import { Router } from "express";
 import mongoose from "mongoose";
 import { z } from "zod";
-import { SyncDocument } from "./model.js";
+import { SyncDocument, rememberVersion } from "./model.js";
 import { renderDocumentHtml } from "./transform.js";
 import { renderDocumentPdf } from "./pdf.js";
-import { deleteCollaborativeDocument } from "../collaboration/server.js";
+import { deleteCollaborativeDocument, restoreCollaborativeVersion } from "../collaboration/server.js";
 
 const blockInput = z.object({
   blockId: z.string().min(1).max(80),
@@ -69,6 +69,32 @@ documentRouter.get("/:id", async (req, res, next) => {
   } catch (error) { return next(error); }
 });
 
+documentRouter.get("/:id/history", async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid document ID" });
+  try {
+    const document = await SyncDocument.findById(req.params.id);
+    if (!document) return res.status(404).json({ error: "Document not found" });
+    return res.json({ versions: [
+      { revision: document.revision, savedAt: document.updatedAt, title: document.title, blocks: document.blocks, current: true },
+      ...[...document.history].reverse().filter((entry) => entry.revision !== document.revision).map((entry) => ({
+        revision: entry.revision, savedAt: entry.savedAt, title: entry.title, blocks: entry.blocks, current: false,
+      })),
+    ] });
+  } catch (error) { return next(error); }
+});
+
+documentRouter.post("/:id/history/:revision/restore", async (req, res, next) => {
+  if (!mongoose.isValidObjectId(req.params.id) || !/^\d+$/.test(req.params.revision)) {
+    return res.status(400).json({ error: "Invalid document or revision" });
+  }
+  try {
+    if (!await restoreCollaborativeVersion(req.params.id.toLowerCase(), Number(req.params.revision))) {
+      return res.status(404).json({ error: "Saved version not found" });
+    }
+    return res.json({ restored: true });
+  } catch (error) { return next(error); }
+});
+
 documentRouter.delete("/:id", async (req, res, next) => {
   if (!mongoose.isValidObjectId(req.params.id)) return res.status(400).json({ error: "Invalid document ID" });
   try {
@@ -125,6 +151,7 @@ documentRouter.put("/:id", async (req, res, next) => {
     if (document.revision !== parsed.data.revision) {
       return res.status(409).json({ error: "This document changed since you opened it. Reload before saving." });
     }
+    rememberVersion(document);
     document.title = parsed.data.title;
     document.blocks.splice(
       0,

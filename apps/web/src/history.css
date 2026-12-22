@@ -1,0 +1,11 @@
+.history-overlay { position: fixed; inset: 0; z-index: 20; background: #17271d66; display: grid; place-items: center; padding: 16px; }
+.history-panel { background: #fbfcf9; border-radius: 14px; padding: 20px; width: min(760px, 100%); max-height: 85vh; overflow: auto; color: #26382c; box-shadow: 0 12px 40px #17271d44; }
+.history-panel header, .history-panel footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.history-panel h2 { margin: 0 0 12px; }
+.history-panel button { background: white; border: 1px solid #d7e0d5; border-radius: 6px; color: #36513d; padding: 7px 10px; cursor: pointer; }
+.history-columns { display: grid; grid-template-columns: minmax(125px, 1fr) 2fr; gap: 14px; }
+.history-list, .history-preview { max-height: 50vh; overflow: auto; }
+.history-list button { display: grid; width: 100%; text-align: left; gap: 4px; margin-bottom: 5px; }
+.history-list button.selected { background: #e4efdc; }
+.history-preview { background: white; border: 1px solid #d7e0d5; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
+.history-panel footer { margin-top: 12px; justify-content: flex-end; flex-wrap: wrap; }

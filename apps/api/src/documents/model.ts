@@ -14,6 +14,12 @@ const documentSchema = new Schema({
   title: { type: String, required: true, trim: true, minlength: 1, maxlength: 160 },
   blocks: { type: [blockSchema], default: [] },
   collaborationState: { type: Buffer, default: null },
+  history: { type: [new Schema({
+    revision: { type: Number, required: true },
+    savedAt: { type: Date, required: true },
+    title: { type: String, required: true },
+    blocks: { type: [blockSchema], default: [] },
+  }, { _id: false })], default: [] },
   revision: { type: Number, default: 0, min: 0 },
 }, {
   timestamps: true,
@@ -78,3 +84,17 @@ documentSchema.pre("save", function () {
 });
 
 export const SyncDocument = model("SyncDocument", documentSchema);
+
+export function rememberVersion(document: InstanceType<typeof SyncDocument>) {
+  if (document.history.some((entry) => entry.revision === document.revision)) return;
+  document.history.push({
+    revision: document.revision,
+    savedAt: document.updatedAt ?? new Date(),
+    title: document.title,
+    blocks: document.blocks.map((block) => ({
+      blockId: block.blockId, type: block.type, text: block.text,
+      parentId: block.parentId, position: block.position, ancestry: [...block.ancestry], depth: block.depth,
+    })),
+  });
+  if (document.history.length > 20) document.history.splice(0, document.history.length - 20);
+}

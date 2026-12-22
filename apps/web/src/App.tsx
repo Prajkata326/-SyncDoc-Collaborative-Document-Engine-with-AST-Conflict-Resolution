@@ -3,6 +3,7 @@ import type { FormEvent } from "react";
 import { useCollaboration } from "./collaboration/useCollaboration";
 import type { Block, BlockType } from "./collaboration/structure";
 import { DocumentFind } from "./DocumentFind";
+import { VersionHistory } from "./VersionHistory";
 import { filterDocuments, type SearchMatch } from "./search";
 import { ancestorIds, parentIds, visibleBlocks } from "./outline";
 import "./find.css";
@@ -39,6 +40,7 @@ export function App() {
   const [documentQuery, setDocumentQuery] = useState("");
   const [findOpen, setFindOpen] = useState(false);
   const [outlineOpen, setOutlineOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
   const pendingMatch = useRef<SearchMatch | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
@@ -78,6 +80,7 @@ export function App() {
   useEffect(() => {
     setFindOpen(false);
     setOutlineOpen(false);
+    setHistoryOpen(false);
     setCollapsed(new Set());
     pendingMatch.current = null;
   }, [active?.id]);
@@ -348,12 +351,14 @@ export function App() {
         <span className={`save-state${dirty ? " dirty" : ""}`}><i/>{active ? collaboration.status === "live" ? dirty ? "Saving…" : "Live · saved" : collaboration.status === "offline" ? "Reconnecting…" : "Connecting…" : notice}</span>
         {active && <button className="export-button" type="button" onClick={() => setFindOpen((open) => !open)} aria-expanded={findOpen}>Find</button>}
         {active && <button className="export-button" type="button" onClick={() => setOutlineOpen((open) => !open)} aria-expanded={outlineOpen}>Outline</button>}
+        {active && <button className="export-button" type="button" disabled={dirty || collaboration.status !== "live"} onClick={() => setHistoryOpen(true)}>Version history</button>}
         {active && !dirty && <a className="export-button" href={`/api/documents/${active.id}/export`} aria-label="Download document as HTML">Export HTML</a>}
         {active && !dirty && <a className="export-button" href={`/api/documents/${active.id}/export.pdf`} aria-label="Download document as PDF">PDF</a>}
         <button className="save-button" onClick={() => saveDocument()} disabled={!active || !dirty || saving || collaboration.status !== "live"}>{saving ? "Saving…" : "Save now"}</button>
       </div></header>
       {error && <div className="error-banner" role="alert"><span>!</span>{error}<button onClick={() => setError("")} aria-label="Dismiss error">×</button></div>}
       {active && findOpen && <DocumentFind key={active.id} title={active.title} blocks={active.blocks} onNavigate={navigateToMatch} onClose={() => setFindOpen(false)}/>}
+      {active && historyOpen && <VersionHistory key={active.id} documentId={active.id} onClose={() => setHistoryOpen(false)} onRestored={() => setNotice("Version restored")}/>}
       <section className="editor-content">
         {loading ? <div className="loading-state"><span className="loader"/>Loading SyncDoc…</div> : !active ? <div className="welcome-card"><div className="welcome-symbol">S</div><p className="eyebrow">YOUR DOCUMENT WORKSPACE</p><h1>Think in blocks.<br/><em>Write together.</em></h1><p className="welcome-copy">SyncDoc keeps documents structured, so changes can be tracked and shared without overwriting each other.</p><button className="primary-button" onClick={() => void createDocument()} disabled={saving}>Create your first document <span>→</span></button><small>Collaborative editing with live block presence</small></div> : <fieldset className="editor-fields" disabled={collaboration.status !== "live"}>
           <div className="document-toolbar"><div><div className="document-kicker"><span className="live-badge"><i/>{collaboration.status === "live" ? "LIVE DOCUMENT" : "CONNECTING"}</span><span>Revision {active.revision}</span></div><input className="document-title" value={active.title} maxLength={160} onFocus={(event) => announceSelection("__title__", event.currentTarget)} onSelect={(event) => announceSelection("__title__", event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => changeDocument((document) => ({ ...document, title: event.target.value }))} aria-label="Document title"/>{remoteSelections("__title__", active.title)}<p className="document-subtitle">{collaboration.editors.length} {collaboration.editors.length === 1 ? "editor" : "editors"} connected · Changes save automatically</p>

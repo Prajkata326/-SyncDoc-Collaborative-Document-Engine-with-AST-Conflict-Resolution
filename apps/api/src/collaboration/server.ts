@@ -3,8 +3,8 @@ import type { Server } from "node:http";
 import mongoose from "mongoose";
 import { WebSocket, WebSocketServer } from "ws";
 import * as Y from "yjs";
-import { SyncDocument } from "../documents/model.js";
-import { initializeContent, readContent, type BlockType } from "./structure.js";
+import { SyncDocument, rememberVersion } from "../documents/model.js";
+import { changeContent, initializeContent, readContent, type BlockType } from "./structure.js";
 
 type Presence = { id: string; name: string; blockId: string | null; anchor: string | null; head: string | null };
 type Room = {
@@ -48,6 +48,7 @@ function persist(room: Room): Promise<void> {
     const state = Buffer.from(Y.encodeStateAsUpdate(room.doc));
     const document = await SyncDocument.findById(room.id);
     if (!document) throw new Error("Document no longer exists");
+    rememberVersion(document);
     document.title = content.title;
     document.blocks.splice(0, document.blocks.length, ...content.blocks);
     document.collaborationState = state;
@@ -110,6 +111,25 @@ function getRoom(id: string) {
     rooms.set(id, room);
   }
   return room;
+}
+
+export async function restoreCollaborativeVersion(id: string, revision: number): Promise<boolean> {
+  if (deleting.has(id)) return false;
+  const document = await SyncDocument.findById(id);
+  const version = document?.history.find((entry) => entry.revision === revision);
+  if (!version) return false;
+  const room = await getRoom(id);
+  const after = {
+    title: version.title,
+    blocks: version.blocks.map((block) => ({
+      blockId: block.blockId, type: block.type as BlockType, text: block.text,
+      parentId: block.parentId ?? null, position: block.position,
+      ancestry: [...block.ancestry], depth: block.depth,
+    })),
+  };
+  changeContent(room.doc, readContent(room.doc), after);
+  await persist(room);
+  return true;
 }
 
 async function join(socket: WebSocket, id: string) {

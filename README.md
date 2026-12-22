@@ -17,6 +17,8 @@ Use the sidebar filter to narrow the document list. Choose **Find** or press Ctr
 
 Choose **Outline** to jump to any block. Use **Collapse** and **Expand** on a parent block to hide or show its children. The outline also offers **Collapse all** and **Expand all**. Finding a match or selecting an outline entry opens its collapsed ancestors automatically. Folding is local to your tab.
 
+Choose **Version history** after a document has saved to preview previous revisions. Select a revision and confirm **Restore this version** to apply it for all connected editors. SyncDoc retains up to 20 previous saved revisions going forward. Older saves from before this feature are unavailable.
+
 Use the **×** beside a document in the sidebar to delete it. SyncDoc asks for confirmation because deletion removes the document for all connected editors.
 
 Create a document, then open it in a second browser tab. Edits to text, titles and block structure synchronize between tabs. The editor shows connected editors, the block each editor is using and a preview of their cursor or selection. Changes save automatically after a short delay. **Save now** requests an immediate save. The HTML and PDF controls download the last saved version.
