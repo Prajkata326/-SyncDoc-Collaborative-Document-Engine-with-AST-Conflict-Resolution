@@ -19,6 +19,8 @@ Choose **Outline** to jump to any block. Use **Collapse** and **Expand** on a pa
 
 Choose **Version history** after a document has saved to preview previous revisions. Select a revision and confirm **Restore this version** to apply it for all connected editors. SyncDoc retains up to 20 previous saved revisions going forward. Older saves from before this feature are unavailable.
 
+Choose **Compare revisions** in Version history to select two saved revisions side by side. Removed text is shown in red and added text in green. Changed blocks include changes to their type or position.
+
 Use the **×** beside a document in the sidebar to delete it. SyncDoc asks for confirmation because deletion removes the document for all connected editors.
 
 Create a document, then open it in a second browser tab. Edits to text, titles and block structure synchronize between tabs. The editor shows connected editors, the block each editor is using and a preview of their cursor or selection. Changes save automatically after a short delay. **Save now** requests an immediate save. The HTML and PDF controls download the last saved version.

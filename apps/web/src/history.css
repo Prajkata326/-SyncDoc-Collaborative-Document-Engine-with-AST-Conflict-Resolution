@@ -9,3 +9,13 @@
 .history-list button.selected { background: #e4efdc; }
 .history-preview { background: white; border: 1px solid #d7e0d5; border-radius: 8px; padding: 12px; overflow-wrap: anywhere; white-space: pre-wrap; }
 .history-panel footer { margin-top: 12px; justify-content: flex-end; flex-wrap: wrap; }
+
+.compare-toggle { margin-bottom: 12px; }
+.comparison { display: grid; gap: 10px; max-height: 60vh; overflow: auto; }
+.comparison-selectors, .comparison-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
+.comparison-selectors label { display: grid; gap: 4px; font-size: 12px; }
+.comparison-selectors select { padding: 6px; border: 1px solid #d7e0d5; border-radius: 6px; background: white; }
+.comparison-row small { color: #526558; text-transform: capitalize; }
+.comparison-pair > div { background: white; border: 1px solid #d7e0d5; border-radius: 6px; padding: 8px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.comparison del { background: #f9dcd8; color: #772d24; }
+.comparison ins { background: #d9efce; color: #254c23; text-decoration: none; }
