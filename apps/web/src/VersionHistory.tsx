@@ -63,6 +63,7 @@ export function VersionHistory({ documentId, onClose, onRestored }: {
             {versions.map((entry) => <option key={entry.revision} value={entry.revision}>Revision {entry.revision}</option>)}
           </select></label>
         </div>
+        <ComparisonSummary before={previous.blocks} after={version.blocks}/>
         <CompareRow label="Title" left={previous.title} right={version.title}/>
         {compareBlocks(previous.blocks, version.blocks).filter((row) => row.change !== "unchanged").map((row) =>
           <CompareRow key={row.id} label={`${row.change} · ${row.right?.type ?? row.left?.type}`}
@@ -87,6 +88,16 @@ export function VersionHistory({ documentId, onClose, onRestored }: {
         : <button onClick={() => setConfirm(true)}>Restore this version</button>}</footer>}
     </section>
   </div>;
+}
+
+function ComparisonSummary({ before, after }: { before: Block[]; after: Block[] }) {
+  const changes = compareBlocks(before, after);
+  const added = changes.filter((row) => row.change === "added").length;
+  const removed = changes.filter((row) => row.change === "removed").length;
+  const changed = changes.filter((row) => row.change === "changed").length;
+  return <p className="comparison-summary" aria-live="polite">
+    {added} added · {removed} removed · {changed} changed blocks
+  </p>;
 }
 
 function CompareRow({ label, left, right }: { label: string; left?: string; right?: string }) {
