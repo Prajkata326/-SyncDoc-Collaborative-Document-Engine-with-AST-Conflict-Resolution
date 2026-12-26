@@ -3,3 +3,6 @@
 .export-button{height:30px;padding:0 10px;display:inline-flex;align-items:center;border:1px solid #dde3da;border-radius:7px;background:#fbfcf9;color:#526756;text-decoration:none;font-size:9px;font-weight:600}.export-button:hover{border-color:#9cad9b;background:#f1f4ef}@media(max-width:640px){.export-button{height:29px;padding:0 7px;font-size:8px}}
 .editor-fields{border:0;padding:0;margin:0;min-width:0}.presence-list,.block-labels{display:flex;align-items:center;flex-wrap:wrap;gap:5px}.presence-list{margin-top:10px}.presence-chip{display:inline-flex;align-items:center;padding:3px 7px;border-radius:12px;background:#e4eee4;color:#46674b;font-size:9px;font-weight:600}.editor-fields:disabled{opacity:.65}
 .remote-selection{display:flex;align-items:center;gap:3px;margin:5px 0;padding:5px 7px;border-radius:5px;background:#edf2ea;color:#536754;font-size:10px;white-space:pre-wrap;overflow-wrap:anywhere}.remote-name{margin-right:4px;color:#46674b;font-weight:700}.remote-selection mark{background:#c8dfc5;color:inherit}.remote-caret{display:inline-block;width:2px;height:13px;background:#4d8259}.editor-fields:disabled{cursor:wait}
+
+.document-stats { display: flex; flex-wrap: wrap; gap: 7px; margin: 8px 0 0; }
+.document-stats span { padding: 4px 7px; border-radius: 5px; background: #eff2ec; color: #687568; font-size: 9px; }

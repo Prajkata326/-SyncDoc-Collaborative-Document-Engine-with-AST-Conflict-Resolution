@@ -266,6 +266,11 @@ export function App() {
     return depth;
   };
   const parents = parentIds(active?.blocks ?? []);
+  const documentWords = active?.blocks.reduce((total, block) => {
+    const words = block.text.trim().match(/\S+/g);
+    return total + (words?.length ?? 0);
+  }, 0) ?? 0;
+  const readingMinutes = Math.ceil(documentWords / 200);
 
   function announceSelection(blockId: string, target: HTMLInputElement | HTMLTextAreaElement) {
     collaboration.focus(blockId, target.selectionStart ?? 0, target.selectionEnd ?? 0);
@@ -361,7 +366,7 @@ export function App() {
       {active && historyOpen && <VersionHistory key={active.id} documentId={active.id} onClose={() => setHistoryOpen(false)} onRestored={() => setNotice("Version restored")}/>}
       <section className="editor-content">
         {loading ? <div className="loading-state"><span className="loader"/>Loading SyncDoc…</div> : !active ? <div className="welcome-card"><div className="welcome-symbol">S</div><p className="eyebrow">YOUR DOCUMENT WORKSPACE</p><h1>Think in blocks.<br/><em>Write together.</em></h1><p className="welcome-copy">SyncDoc keeps documents structured, so changes can be tracked and shared without overwriting each other.</p><button className="primary-button" onClick={() => void createDocument()} disabled={saving}>Create your first document <span>→</span></button><small>Collaborative editing with live block presence</small></div> : <fieldset className="editor-fields" disabled={collaboration.status !== "live"}>
-          <div className="document-toolbar"><div><div className="document-kicker"><span className="live-badge"><i/>{collaboration.status === "live" ? "LIVE DOCUMENT" : "CONNECTING"}</span><span>Revision {active.revision}</span></div><input className="document-title" value={active.title} maxLength={160} onFocus={(event) => announceSelection("__title__", event.currentTarget)} onSelect={(event) => announceSelection("__title__", event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => changeDocument((document) => ({ ...document, title: event.target.value }))} aria-label="Document title"/>{remoteSelections("__title__", active.title)}<p className="document-subtitle">{collaboration.editors.length} {collaboration.editors.length === 1 ? "editor" : "editors"} connected · Changes save automatically</p>
+          <div className="document-toolbar"><div><div className="document-kicker"><span className="live-badge"><i/>{collaboration.status === "live" ? "LIVE DOCUMENT" : "CONNECTING"}</span><span>Revision {active.revision}</span></div><input className="document-title" value={active.title} maxLength={160} onFocus={(event) => announceSelection("__title__", event.currentTarget)} onSelect={(event) => announceSelection("__title__", event.currentTarget)} onBlur={() => collaboration.focus(null)} onChange={(event) => changeDocument((document) => ({ ...document, title: event.target.value }))} aria-label="Document title"/>{remoteSelections("__title__", active.title)}<p className="document-subtitle">{collaboration.editors.length} {collaboration.editors.length === 1 ? "editor" : "editors"} connected · Changes save automatically</p><p className="document-stats" aria-label="Document statistics"><span>{active.blocks.length} {active.blocks.length === 1 ? "block" : "blocks"}</span><span>{documentWords} {documentWords === 1 ? "word" : "words"}</span><span>{readingMinutes} min read</span></p>
             <div className="presence-list">{collaboration.editors.map((editor) => <span key={editor.id} className="presence-chip">{editor.name}{editor.id === collaboration.editorId ? " (you)" : ""}</span>)}</div>
           </div><div className="document-meta"><span>Updated</span><b>{new Date(active.updatedAt).toLocaleString()}</b></div></div>
           <div className="block-toolbar"><span>ADD BLOCK</span>{(["heading", "paragraph", "code", "quote"] as const).map((type) => <button key={type} onClick={() => addBlock(type)}><b>{type === "heading" ? "H" : type === "paragraph" ? "¶" : type === "code" ? "⌘" : "❝"}</b>{blockNames[type]}</button>)}</div>
